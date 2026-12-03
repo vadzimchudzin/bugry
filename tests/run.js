@@ -16,6 +16,18 @@ function until(P, cond, maxSec, step) {
 const total = (P, ids) => ids.reduce((a, k) => a + P.C[k].mass, 0);
 
 const TESTS = {
+  "свой рецепт: доли сырья собираются в программу дозирования"() {
+    const P = fresh(), DB = globalThis.DB;
+    DB.data.recipes.push({ code: "TEST-1", name: "Тестовый рецепт", comps: [{ code: 1001, pct: 100 }], custom: true });
+    DB.data.products.push({ name: "Тестовый продукт", code: "TEST-1", type: "Россыпь", portion: 400, dry: 30, wet: 180, dens: 560, recipe: "TEST-1" });
+    const result = DB.buildProgram({ id: 99, name: "test", product: "TEST-1", total: 800, unload: [2] });
+    assert.ok(!result.error, result.error);
+    assert.strictEqual(result.prog.portions, 2);
+    assert.strictEqual(result.prog.comps.length, 1);
+    assert.strictEqual(result.prog.comps[0].bunk, 101);
+    assert.strictEqual(result.prog.comps[0].pct, 100);
+  },
+
   "россыпь: ПП из 3 порций выполняется и выгружается в бункер 302"() {
     const P = fresh(), { C, V, plc } = P, DB = globalThis.DB;
     const s2 = C.s2.mass;

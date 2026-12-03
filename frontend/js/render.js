@@ -55,17 +55,8 @@
     const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
     const x = c.getContext("2d"); x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(im, 0, 0); return c;
   }
-  // «погашенная» копия спрайта: выключенный механизм темнее, при разгоне светлеет
-  function dark(im) {
-    const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height, c = document.createElement("canvas"); c.width = w; c.height = h;
-    const x = c.getContext("2d"); x.filter = "brightness(.6) saturate(.65)"; x.drawImage(im, 0, 0); return c;
-  }
-  const OFF_K = 0.9;
-  function drawLit(key, W, ox, oy, H, run) {
-    ctx.drawImage(mipImg(key, W), ox, oy, W, H);
-    const k = (1 - Math.max(0, Math.min(1, run))) * OFF_K;
-    if (k > 0.01 && IMG[key + "_dk"]) { ctx.globalAlpha = k; ctx.drawImage(mipImg(key + "_dk", W), ox, oy, W, H); ctx.globalAlpha = 1; }
-  }
+  // Состояние привода показывают лампы и анимация, корпус не затемняем.
+  function drawLit(key, W, ox, oy, H) { ctx.drawImage(mipImg(key, W), ox, oy, W, H); }
   function resize() {
     const r = cv.parentElement.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return;

@@ -369,10 +369,14 @@
       V[p1] = m.pos < 0.02 || m.sim.konc === "both"; V[p2] = m.pos > 0.98 || m.sim.konc === "both";
       V["ErrAz_" + id] = m.sim.az;
     });
-    // пневмоклапаны смесителя и УДЖК: ход 1,5 с, нужен воздух от компрессора
-    const air = !S.machines.compr || !V.LowPress;
-    [["KlapSms", "Go_Klap", "KlapOpened", "KlapClosed"], ["ShDownSms", "Go_ZaslDown", "ZaslDownOpened", "ZaslDownClosed"],
-      ["ClapMasloIn", null, "ClapInOpened", "ClapInClosed"], ["ClapMasloOut", null, "ClapOutOpened", "ClapOutClosed"]].forEach(([id, out, o, c]) => {
+    // Пневмоклапаны смесителя и УДЖК: компрессор включается при запросе воздуха.
+    const pneumaticValves = [["KlapSms", "Go_Klap", "KlapOpened", "KlapClosed"], ["ShDownSms", "Go_ZaslDown", "ZaslDownOpened", "ZaslDownClosed"],
+      ["ClapMasloIn", null, "ClapInOpened", "ClapInClosed"], ["ClapMasloOut", null, "ClapOutOpened", "ClapOutClosed"]];
+    const airDemand = pneumaticValves.some(([id, out]) => out ? V[out] : plc.fbs[id].runToOpen);
+    const compressor = S.machines.compr;
+    if (compressor) compressor.spin = airDemand ? 1 : 0;
+    const air = !compressor || !compressor.sim.az;
+    pneumaticValves.forEach(([id, out, o, c]) => {
       const m = S.machines[id];
       const cmd = out ? V[out] : plc.fbs[id].runToOpen;
       if (!m.sim.jam && air) m.pos = cmd ? Math.min(1, m.pos + dt / 1.5) : Math.max(0, m.pos - dt / 1.5);

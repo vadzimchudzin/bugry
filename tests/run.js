@@ -16,6 +16,32 @@ function until(P, cond, maxSec, step) {
 const total = (P, ids) => ids.reduce((a, k) => a + P.C[k].mass, 0);
 
 const TESTS = {
+  "свой рецепт: доли сырья собираются в программу дозирования"() {
+    const P = fresh(), DB = globalThis.DB;
+    DB.data.recipes.push({ code: "TEST-1", name: "Тестовый рецепт", comps: [{ code: 1001, pct: 100 }], custom: true });
+    DB.data.products.push({ name: "Тестовый продукт", code: "TEST-1", type: "Россыпь", portion: 400, dry: 30, wet: 180, dens: 560, recipe: "TEST-1" });
+    const result = DB.buildProgram({ id: 99, name: "test", product: "TEST-1", total: 800, unload: [2] });
+    assert.ok(!result.error, result.error);
+    assert.strictEqual(result.prog.portions, 2);
+    assert.strictEqual(result.prog.comps.length, 1);
+    assert.strictEqual(result.prog.comps[0].bunk, 101);
+    assert.strictEqual(result.prog.comps[0].pct, 100);
+  },
+
+  "компрессор запускается по запросу пневмоклапана и не открывает его без давления"() {
+    const P = fresh(), core = globalThis.PLANT_CORE, compressor = P.S.machines.compr, valve = P.S.machines.KlapSms;
+    P.V.Go_Klap = true;
+    core.sensors(0.3);
+    assert.strictEqual(compressor.spin, 1);
+    assert.ok(valve.pos > 0);
+    compressor.sim.az = true;
+    const position = valve.pos;
+    core.sensors(0.3);
+    assert.strictEqual(compressor.spin, 1);
+    assert.strictEqual(valve.pos, position);
+    assert.strictEqual(P.V.LowPress, true);
+  },
+
   "россыпь: ПП из 3 порций выполняется и выгружается в бункер 302"() {
     const P = fresh(), { C, V, plc } = P, DB = globalThis.DB;
     const s2 = C.s2.mass;
@@ -34,18 +60,23 @@ const TESTS = {
   },
 
   "гранулы: продукт проходит пресс и охладитель в бункер 304"() {
-    const P = fresh(), { C, V, plc } = P, DB = globalThis.DB;
+    const P = fresh(), { C, V, plc, EL } = P, DB = globalThis.DB;
     const s4 = C.s4.mass;
     const r = DB.buildProgram({ id: 2, name: "g", product: "КК-61Г", total: 760, unload: [4] });
     assert.ok(!r.error, r.error);
     plc.prod.cmd.activate(r.prog); plc.prod.cmd.setUnloadList([4]);
     assert.strictEqual(plc.prod.cmd.startProduction(), null);
-    let maxI = 0, maxT = 0;
-    const t = until(P, () => { maxI = Math.max(maxI, V.TokGran); maxT = Math.max(maxT, V.TempKond); return r.prog.status === "выполнена" && !V.GranUnlRun; }, 3600, 10);
+    let maxI = 0, maxT = 0, maxReturnFines = 0;
+    const t = until(P, () => {
+      maxI = Math.max(maxI, V.TokGran); maxT = Math.max(maxT, V.TempKond);
+      maxReturnFines = Math.max(maxReturnFines, EL.Tr40800.cells.reduce((sum, mass) => sum + mass, 0));
+      return r.prog.status === "выполнена" && !V.GranUnlRun;
+    }, 3600, 10);
     assert.ok(t > 0, `гранулирование не завершилось: ${plc.prod.S.msg}, GrStart=${V.GrStart}, БО-5=${C.PBGran.mass.toFixed(0)}`);
     assert.ok(!V.Err30_8, "забивание матрицы");
     assert.ok(maxI > V.TokXX + 50, "ток пресса не рос: " + maxI);
     assert.ok(maxT > 60, "кондиционер не нагрел продукт: " + maxT);
+    assert.ok(maxReturnFines > 0, "мелочь с просеивателя не попала в возвратный шнек 40800");
     const got = C.s4.mass - s4;
     assert.ok(got > 600, `в бункер 304 пришло ${got.toFixed(0)} кг гранул`);
     assert.strictEqual(C.s4.kind, "pellet");

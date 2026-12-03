@@ -55,17 +55,8 @@
     const c = document.createElement("canvas"); c.width = im.naturalWidth; c.height = im.naturalHeight;
     const x = c.getContext("2d"); x.translate(c.width, 0); x.scale(-1, 1); x.drawImage(im, 0, 0); return c;
   }
-  // «погашенная» копия спрайта: выключенный механизм темнее, при разгоне светлеет
-  function dark(im) {
-    const w = im.naturalWidth || im.width, h = im.naturalHeight || im.height, c = document.createElement("canvas"); c.width = w; c.height = h;
-    const x = c.getContext("2d"); x.filter = "brightness(.6) saturate(.65)"; x.drawImage(im, 0, 0); return c;
-  }
-  const OFF_K = 0.9;
-  function drawLit(key, W, ox, oy, H, run) {
-    ctx.drawImage(mipImg(key, W), ox, oy, W, H);
-    const k = (1 - Math.max(0, Math.min(1, run))) * OFF_K;
-    if (k > 0.01 && IMG[key + "_dk"]) { ctx.globalAlpha = k; ctx.drawImage(mipImg(key + "_dk", W), ox, oy, W, H); ctx.globalAlpha = 1; }
-  }
+  // Состояние привода показывают лампы и анимация, корпус не затемняем.
+  function drawLit(key, W, ox, oy, H) { ctx.drawImage(mipImg(key, W), ox, oy, W, H); }
   function resize() {
     const r = cv.parentElement.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return;
@@ -1314,7 +1305,7 @@
     led(x + w - 8, y + 10, "Jir", 5);
   }
   function drawCompressor(n) {
-    const x = n.x, y = n.y, w = n.w, h = n.h, bad = !!V.LowPress, t = T(), run = bad ? 0 : 1;
+    const x = n.x, y = n.y, w = n.w, h = n.h, bad = !!V.LowPress, t = T(), run = M.compr ? M.compr.spin : 0;
     // ресивер
     K.rr(x, y + 30, w, h - 34, (h - 34) / 2); K.skin("paint", K.shadeCyl(0, y + 30, 0, y + h - 4), "#142a46", 1.6);
     ctx.fillStyle = "rgba(160,35,28,.9)"; K.rr(x, y + 30, w, h - 34, (h - 34) / 2); ctx.fill(); ctx.fillStyle = K.shadeCyl(0, y + 30, 0, y + h - 4); ctx.fill();
@@ -1857,7 +1848,7 @@
     const names = Object.keys(MSPR); let left = names.length;
     names.forEach((nm) => {
       const im = new Image();
-      im.onload = () => { IMG["m_" + nm] = im; IMG["m_" + nm + "_flip"] = flip(im); IMG["m_" + nm + "_dk"] = dark(im); IMG["m_" + nm + "_flip_dk"] = dark(IMG["m_" + nm + "_flip"]); if (--left === 0) done(); };
+      im.onload = () => { IMG["m_" + nm] = im; IMG["m_" + nm + "_flip"] = flip(im); if (--left === 0) done(); };
       im.onerror = () => { if (--left === 0) done(); };
       im.src = "assets/mach/" + nm + ".webp";
     });

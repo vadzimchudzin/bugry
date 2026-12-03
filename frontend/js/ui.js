@@ -604,6 +604,7 @@
       $$(".rail-machine").forEach((b) => { b.style.display = !q || b.textContent.toLowerCase().includes(q) ? "" : "none"; });
     });
     $("#btn-menu").addEventListener("click", openMenu);
+    $("#btn-guide").addEventListener("click", startGuide);
     $("#rail-load").addEventListener("click", openLoad);
     $("#rail-prod").addEventListener("click", openProd);
     $("#rail-gran").addEventListener("click", openGran);
@@ -612,6 +613,25 @@
   }
   function updateRail() {
     $$(".rail-machine").forEach((b) => { const id = b.dataset.id; b.firstChild.className = "led " + drvState(id)[2]; });
+  }
+  const GUIDE_STEPS = [
+    { tab: "mimic", title: "Мнемосхема", text: "Здесь показаны механизмы и поток сырья. Нажмите на узел, чтобы открыть его управление." },
+    { tab: "prod", title: "Производство и рецепты", text: "Создайте рецепт во вкладке «Производство», затем добавьте программу и задайте массу." },
+    { tab: "mimic", title: "Пуск и безопасность", text: "Перед запуском проверьте маршрут и настройки. Кнопка «Стоп» останавливает производство, а аварийный стоп расположен сверху." }
+  ];
+  function startGuide() { showGuideStep(0); }
+  function showGuideStep(index) {
+    const step = GUIDE_STEPS[index];
+    if (!step) { localStorage.setItem("bugry-guide-seen", "1"); const done = $("#modal-root"); done.classList.remove("open"); done.innerHTML = ""; return; }
+    switchTab(step.tab);
+    const root = $("#modal-root"); root.innerHTML = "";
+    const card = h("section", { class: "guide-card", role: "dialog", "aria-modal": "true", "aria-labelledby": "guide-title" },
+      h("div", { class: "guide-count" }, `Шаг ${index + 1} из ${GUIDE_STEPS.length}`),
+      h("h2", { id: "guide-title" }, step.title), h("p", {}, step.text),
+      h("div", { class: "guide-actions" },
+        h("button", { class: "btn", type: "button", onclick: () => { root.classList.remove("open"); root.innerHTML = ""; } }, "Пропустить"),
+        h("button", { class: "btn btn-go", type: "button", onclick: () => showGuideStep(index + 1) }, index + 1 === GUIDE_STEPS.length ? "Завершить" : "Далее")));
+    root.append(card); root.classList.add("open");
   }
 
   /* ================================================================ вкладки */
@@ -726,10 +746,40 @@
   }
   function renderStatic() {
     const rec = $("#pp-recipes"); rec.innerHTML = "";
+    const form = h("div", { class: "panel" });
+    const code = h("input", { type: "text", placeholder: "Код, например Мой-1", maxlength: 24 });
+    const name = h("input", { type: "text", placeholder: "Название рецепта", maxlength: 80 });
+    const rows = h("div", { class: "form-row" });
+    const addLine = () => {
+      const raw = h("select", {}, DB.data.raw.map((m) => h("option", { value: m.code }, `${m.code} · ${m.name} (${m.place})`)));
+      const pct = h("input", { type: "number", min: 0.1, max: 100, step: 0.1, value: 0 });
+      const line = h("label", {}, "Сырьё и доля, %", h("span", { class: "form-row" }, raw, pct,
+        h("button", { class: "btn btn-sm", type: "button", title: "Убрать компонент", onclick: () => line.remove() }, "×")));
+      rows.append(line);
+    };
+    addLine();
+    const saveRecipe = () => {
+      const recipeCode = code.value.trim(), recipeName = name.value.trim();
+      const comps = [...rows.querySelectorAll("label")].map((line) => ({ code: +line.querySelector("select").value, pct: +line.querySelector("input").value }));
+      const sum = comps.reduce((n, c) => n + c.pct, 0);
+      if (!recipeCode || !recipeName) return toast("Укажите код и название рецепта", true);
+      if (DB.data.recipes.some((r) => r.code.toLowerCase() === recipeCode.toLowerCase()) || DB.data.products.some((p) => p.code.toLowerCase() === recipeCode.toLowerCase())) return toast("Такой код уже используется", true);
+      if (!comps.length || comps.some((c) => !Number.isFinite(c.pct) || c.pct <= 0)) return toast("Добавьте компоненты с долей больше нуля", true);
+      if (new Set(comps.map((c) => c.code)).size !== comps.length) return toast("Сырьё в рецепте не должно повторяться", true);
+      if (Math.abs(sum - 100) > 0.05) return toast(`Сумма долей должна быть 100%, сейчас ${sum.toFixed(1)}%`, true);
+      DB.data.recipes.push({ code: recipeCode, name: recipeName, comps, custom: true });
+      DB.data.products.push({ name: recipeName, code: recipeCode, ver: 1, type: "Россыпь", portion: 400, dry: 30, wet: 180, dens: 560, recipe: recipeCode, custom: true });
+      DB.save(); renderProd(true); toast(`Рецепт «${recipeCode}» сохранён, продукт доступен в создании ПП`);
+    };
+    form.append(h("h4", {}, "Создать свой рецепт"), h("p", { class: "muted" }, "Укажите доли сырья. Их сумма должна быть ровно 100%. Новый рецепт появится в выборе продукта."),
+      h("div", { class: "form-row" }, h("label", {}, "Код", code), h("label", {}, "Название", name)), rows,
+      h("div", { class: "form-row" }, h("button", { class: "btn", type: "button", onclick: addLine }, "+ Добавить сырьё"), h("button", { class: "btn btn-go", type: "button", onclick: saveRecipe }, "Сохранить рецепт")));
+    rec.append(form);
     DB.data.recipes.forEach((r) => {
       const t = h("table", { class: "grid-table compact" }, h("thead", {}, h("tr", {}, h("th", {}, "Код"), h("th", {}, "Сырьё"), h("th", {}, "Место"), h("th", { class: "c-num" }, "%"))), h("tbody", {},
         r.comps.map((c) => { const m = DB.raw(c.code) || {}; return h("tr", {}, h("td", {}, c.code), h("td", {}, m.name || "?"), h("td", {}, m.place || ""), h("td", { class: "c-num" }, (+c.pct).toFixed(1))); })));
-      rec.append(h("details", {}, h("summary", { style: "cursor:pointer;font-weight:800;padding:6px 0" }, `${r.code} · ${r.name}`), h("div", { class: "table-wrap" }, t)));
+      rec.append(h("details", {}, h("summary", { style: "cursor:pointer;font-weight:800;padding:6px 0" }, `${r.code} · ${r.name}`), h("div", { class: "table-wrap" }, t),
+        r.custom ? h("button", { class: "btn btn-sm", type: "button", onclick: () => { DB.data.recipes = DB.data.recipes.filter((x) => x !== r); DB.save(); renderStatic(); toast(`Рецепт «${r.code}» удалён`); } }, "Удалить свой рецепт") : null));
     });
     const bk = $("#pp-bunkers"); bk.innerHTML = "";
     const tb = h("tbody", {});

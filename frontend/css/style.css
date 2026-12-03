@@ -168,6 +168,11 @@ button:disabled { cursor: not-allowed; }
    строки в белой рамке, белые поля ввода, тумблеры, зелёный ПУСК и красный СТОП. */
 .modal-root { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; padding: 14px; background: rgba(20,26,34,.45); z-index: 50; }
 .modal-root.open { display: flex; }
+.guide-card { width: min(520px, 94vw); padding: 24px; background: var(--panel); border: 2px solid var(--navy); box-shadow: 0 12px 36px rgba(0,0,0,.25); }
+.guide-card h2 { margin: 8px 0; font-size: 21px; }
+.guide-card p { line-height: 1.55; }
+.guide-count { color: var(--muted); font-size: 11px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; }
+.guide-actions { display: flex; justify-content: space-between; gap: 10px; margin-top: 20px; }
 .dlg {
   --hmi-bg: #0080c0; --hmi-row: #005480; --hmi-line: #ffffff; --hmi-go: #4cf000; --hmi-stop: #ff0c00;
   width: min(400px, 100%); max-height: calc(100dvh - 28px); display: flex; flex-direction: column;

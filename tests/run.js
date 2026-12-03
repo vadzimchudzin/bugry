@@ -28,6 +28,20 @@ const TESTS = {
     assert.strictEqual(result.prog.comps[0].pct, 100);
   },
 
+  "компрессор запускается по запросу пневмоклапана и не открывает его без давления"() {
+    const P = fresh(), core = globalThis.PLANT_CORE, compressor = P.S.machines.compr, valve = P.S.machines.KlapSms;
+    P.V.Go_Klap = true;
+    core.sensors(0.3);
+    assert.strictEqual(compressor.spin, 1);
+    assert.ok(valve.pos > 0);
+    compressor.sim.az = true;
+    const position = valve.pos;
+    core.sensors(0.3);
+    assert.strictEqual(compressor.spin, 1);
+    assert.strictEqual(valve.pos, position);
+    assert.strictEqual(P.V.LowPress, true);
+  },
+
   "россыпь: ПП из 3 порций выполняется и выгружается в бункер 302"() {
     const P = fresh(), { C, V, plc } = P, DB = globalThis.DB;
     const s2 = C.s2.mass;

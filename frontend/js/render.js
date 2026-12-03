@@ -1305,7 +1305,7 @@
     led(x + w - 8, y + 10, "Jir", 5);
   }
   function drawCompressor(n) {
-    const x = n.x, y = n.y, w = n.w, h = n.h, bad = !!V.LowPress, t = T(), run = bad ? 0 : 1;
+    const x = n.x, y = n.y, w = n.w, h = n.h, bad = !!V.LowPress, t = T(), run = M.compr ? M.compr.spin : 0;
     // ресивер
     K.rr(x, y + 30, w, h - 34, (h - 34) / 2); K.skin("paint", K.shadeCyl(0, y + 30, 0, y + h - 4), "#142a46", 1.6);
     ctx.fillStyle = "rgba(160,35,28,.9)"; K.rr(x, y + 30, w, h - 34, (h - 34) / 2); ctx.fill(); ctx.fillStyle = K.shadeCyl(0, y + 30, 0, y + h - 4); ctx.fill();

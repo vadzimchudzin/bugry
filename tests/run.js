@@ -60,18 +60,23 @@ const TESTS = {
   },
 
   "гранулы: продукт проходит пресс и охладитель в бункер 304"() {
-    const P = fresh(), { C, V, plc } = P, DB = globalThis.DB;
+    const P = fresh(), { C, V, plc, EL } = P, DB = globalThis.DB;
     const s4 = C.s4.mass;
     const r = DB.buildProgram({ id: 2, name: "g", product: "КК-61Г", total: 760, unload: [4] });
     assert.ok(!r.error, r.error);
     plc.prod.cmd.activate(r.prog); plc.prod.cmd.setUnloadList([4]);
     assert.strictEqual(plc.prod.cmd.startProduction(), null);
-    let maxI = 0, maxT = 0;
-    const t = until(P, () => { maxI = Math.max(maxI, V.TokGran); maxT = Math.max(maxT, V.TempKond); return r.prog.status === "выполнена" && !V.GranUnlRun; }, 3600, 10);
+    let maxI = 0, maxT = 0, maxReturnFines = 0;
+    const t = until(P, () => {
+      maxI = Math.max(maxI, V.TokGran); maxT = Math.max(maxT, V.TempKond);
+      maxReturnFines = Math.max(maxReturnFines, EL.Tr40800.cells.reduce((sum, mass) => sum + mass, 0));
+      return r.prog.status === "выполнена" && !V.GranUnlRun;
+    }, 3600, 10);
     assert.ok(t > 0, `гранулирование не завершилось: ${plc.prod.S.msg}, GrStart=${V.GrStart}, БО-5=${C.PBGran.mass.toFixed(0)}`);
     assert.ok(!V.Err30_8, "забивание матрицы");
     assert.ok(maxI > V.TokXX + 50, "ток пресса не рос: " + maxI);
     assert.ok(maxT > 60, "кондиционер не нагрел продукт: " + maxT);
+    assert.ok(maxReturnFines > 0, "мелочь с просеивателя не попала в возвратный шнек 40800");
     const got = C.s4.mass - s4;
     assert.ok(got > 600, `в бункер 304 пришло ${got.toFixed(0)} кг гранул`);
     assert.strictEqual(C.s4.kind, "pellet");

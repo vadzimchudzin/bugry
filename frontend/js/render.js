@@ -1848,7 +1848,7 @@
     const names = Object.keys(MSPR); let left = names.length;
     names.forEach((nm) => {
       const im = new Image();
-      im.onload = () => { IMG["m_" + nm] = im; IMG["m_" + nm + "_flip"] = flip(im); IMG["m_" + nm + "_dk"] = dark(im); IMG["m_" + nm + "_flip_dk"] = dark(IMG["m_" + nm + "_flip"]); if (--left === 0) done(); };
+      im.onload = () => { IMG["m_" + nm] = im; IMG["m_" + nm + "_flip"] = flip(im); if (--left === 0) done(); };
       im.onerror = () => { if (--left === 0) done(); };
       im.src = "assets/mach/" + nm + ".webp";
     });

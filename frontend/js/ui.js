@@ -614,24 +614,84 @@
   function updateRail() {
     $$(".rail-machine").forEach((b) => { const id = b.dataset.id; b.firstChild.className = "led " + drvState(id)[2]; });
   }
+  // Подсказки-выноски со стрелкой: при первом запуске показывают, куда нажать, чтобы запустить линию.
+  const GUIDE_KEY = "bugry-guide-seen";
+  const inDlg = (sel) => () => $("#modal-root .dlg " + sel);
   const GUIDE_STEPS = [
-    { tab: "mimic", title: "Мнемосхема", text: "Здесь показаны механизмы и поток сырья. Нажмите на узел, чтобы открыть его управление." },
-    { tab: "prod", title: "Производство и рецепты", text: "Создайте рецепт во вкладке «Производство», затем добавьте программу и задайте массу." },
-    { tab: "mimic", title: "Пуск и безопасность", text: "Перед запуском проверьте маршрут и настройки. Кнопка «Стоп» останавливает производство, а аварийный стоп расположен сверху." }
+    { target: () => $("#stage"), title: "Мнемосхема", text: "Это схема завода. Нажмите на любой механизм, чтобы открыть его управление. Колёсико мыши меняет масштаб." },
+    { target: () => $("#btn-estop"), title: "Шаг 0. Подготовка шкафа", text: "Пока горит «Авария», ничего не запустится. Нажмите эту кнопку: она нажимает «ПУСК» на шкафу и снимает общую аварию.", skipIf: () => !V.GEmer, click: true },
+    { before: () => closeDlg(), target: () => $("#rail-load"), title: "Шаг 1. Загрузка зерна", text: "Нажмите «Загрузка БВ». Зерно пойдёт из завальной ямы в бункеры 101–106.", click: true },
+    { before: () => { if (!dlg || dlg.id !== "load") openLoad(); }, target: inDlg(".chk-row"), title: "Выберите бункеры", text: "Нажмите номера бункеров по порядку. Цифра перед номером — очередь загрузки." },
+    { before: () => { if (!dlg || dlg.id !== "load") openLoad(); }, target: inDlg(".big-go"), title: "Пуск загрузки", text: "Нажмите «ПУСК». Нории и шнеки запустятся по цепочке, от бункера к яме." },
+    { before: () => closeDlg(), target: () => $('.tab[data-tab="prod"]'), title: "Шаг 2. Рецепт и программа", text: "Откройте «Производство». Создайте свой рецепт или возьмите готовый. Затем добавьте программу: продукт, массу и бункеры ГП.", click: true },
+    { before: () => switchTab("mimic"), target: () => $("#btn-start"), title: "Пуск производства", text: "Активируйте программу и нажмите «Пуск производства». 20 секунд звучит сирена, потом стартует дозирование." },
+    { target: () => $("#rail-gran"), title: "Шаг 3. Гранулирование", text: "Для гранул откройте «Гранулирование» и включите «Запустить гранулирование». Мелочь с просеивателя вернётся на повторную обработку." },
+    { target: () => $("#btn-ack"), title: "Аварии", text: "Если механизм стал красным, устраните причину и нажмите «Сброс аварий». Причины видны во вкладке «Аварии»." },
+    { target: () => $("#btn-estop"), title: "Аварийный стоп", text: "Эта кнопка сразу останавливает все приводы. Обучение можно открыть снова кнопкой «❔ Обучение»." },
   ];
-  function startGuide() { showGuideStep(0); }
-  function showGuideStep(index) {
-    const step = GUIDE_STEPS[index];
-    if (!step) { localStorage.setItem("bugry-guide-seen", "1"); const done = $("#modal-root"); done.classList.remove("open"); done.innerHTML = ""; return; }
-    switchTab(step.tab);
-    const root = $("#modal-root"); root.innerHTML = "";
-    const card = h("section", { class: "guide-card", role: "dialog", "aria-modal": "true", "aria-labelledby": "guide-title" },
-      h("div", { class: "guide-count" }, `Шаг ${index + 1} из ${GUIDE_STEPS.length}`),
-      h("h2", { id: "guide-title" }, step.title), h("p", {}, step.text),
+  let guide = null;
+  function guideRoot() {
+    let r = $("#coach-root");
+    if (!r) { r = h("div", { class: "coach-root", id: "coach-root" }); document.body.append(r); }
+    return r;
+  }
+  function endGuide(done) {
+    if (guide) { clearInterval(guide.timer); if (guide.off) guide.off(); }
+    guide = null; localStorage.setItem(GUIDE_KEY, "1");
+    const r = $("#coach-root"); if (r) r.innerHTML = "";
+    if (done) toast("Обучение завершено. Открыть снова — «❔ Обучение»");
+  }
+  function startGuide() { endGuide(); showGuideStep(0); }
+  function showGuideStep(i) {
+    if (guide) { clearInterval(guide.timer); if (guide.off) guide.off(); }
+    const step = GUIDE_STEPS[i];
+    if (!step) return endGuide(true);
+    if (step.skipIf && step.skipIf()) return showGuideStep(i + (i >= (guide ? guide.i : 0) ? 1 : -1));
+    if (step.before) step.before();
+    const root = guideRoot(); root.innerHTML = "";
+    const ring = h("div", { class: "coach-ring" });
+    const card = h("section", { class: "coach-card", role: "dialog", "aria-labelledby": "coach-title" },
+      h("i", { class: "coach-arrow" }),
+      h("div", { class: "guide-count" }, `Подсказка ${i + 1} из ${GUIDE_STEPS.length}`),
+      h("h2", { id: "coach-title" }, step.title), h("p", {}, step.text),
       h("div", { class: "guide-actions" },
-        h("button", { class: "btn", type: "button", onclick: () => { root.classList.remove("open"); root.innerHTML = ""; } }, "Пропустить"),
-        h("button", { class: "btn btn-go", type: "button", onclick: () => showGuideStep(index + 1) }, index + 1 === GUIDE_STEPS.length ? "Завершить" : "Далее")));
-    root.append(card); root.classList.add("open");
+        h("button", { class: "btn", type: "button", onclick: () => endGuide(false) }, "Пропустить"),
+        h("span", { class: "coach-nav" },
+          i > 0 ? h("button", { class: "btn", type: "button", onclick: () => showGuideStep(i - 1) }, "Назад") : null,
+          h("button", { class: "btn btn-go", type: "button", onclick: () => showGuideStep(i + 1) }, i + 1 === GUIDE_STEPS.length ? "Завершить" : "Далее"))));
+    root.append(ring, card);
+    guide = { i, timer: 0, off: null };
+    const place = () => {
+      const t = step.target();
+      if (!t || !t.getClientRects().length) { ring.style.display = "none"; card.className = "coach-card center"; card.style.left = card.style.top = ""; return; }
+      const r = t.getBoundingClientRect(), W = innerWidth, H = innerHeight, pad = 6;
+      ring.style.display = "";
+      Object.assign(ring.style, { left: r.left - pad + "px", top: r.top - pad + "px", width: r.width + pad * 2 + "px", height: r.height + pad * 2 + "px" });
+      const cw = card.offsetWidth, ch = card.offsetHeight, gap = 18;
+      let side;
+      if (r.width > W * 0.6 && r.height > H * 0.5) side = "inside";
+      else if (r.bottom + gap + ch < H) side = "below";
+      else if (r.top - gap - ch > 0) side = "above";
+      else if (r.left - gap - cw > 0) side = "left";
+      else side = "right";
+      let x, y;
+      if (side === "inside") { x = r.left + 40; y = r.top + 40; }
+      else if (side === "below") { x = r.left + r.width / 2 - cw / 2; y = r.bottom + gap; }
+      else if (side === "above") { x = r.left + r.width / 2 - cw / 2; y = r.top - gap - ch; }
+      else if (side === "left") { x = r.left - gap - cw; y = r.top + r.height / 2 - ch / 2; }
+      else { x = r.right + gap; y = r.top + r.height / 2 - ch / 2; }
+      x = Math.max(8, Math.min(W - cw - 8, x)); y = Math.max(8, Math.min(H - ch - 8, y));
+      card.className = "coach-card side-" + side; card.style.left = x + "px"; card.style.top = y + "px";
+      const arrow = card.firstChild;
+      if (side === "below" || side === "above") arrow.style.left = Math.max(16, Math.min(cw - 32, r.left + r.width / 2 - x - 8)) + "px", arrow.style.top = "";
+      else arrow.style.top = Math.max(16, Math.min(ch - 32, r.top + r.height / 2 - y - 8)) + "px", arrow.style.left = "";
+    };
+    place(); guide.timer = setInterval(place, 250);
+    if (step.click) {
+      const t = step.target();
+      if (t) { const go = () => setTimeout(() => showGuideStep(i + 1), 50); t.addEventListener("click", go, { once: true }); guide.off = () => t.removeEventListener("click", go); }
+    }
+    card.querySelector(".btn-go").focus({ preventScroll: true });
   }
 
   /* ================================================================ вкладки */
@@ -1064,7 +1124,8 @@
     }
     updateChrome();
     requestAnimationFrame(frame);
-    window.UI = { openNode, openDrive, openLoad, openProd, openGran, openCars, openMixer, openScale, openCabinet, openMenu, closeDlg, switchTab, drvState };
+    if (!localStorage.getItem(GUIDE_KEY)) setTimeout(() => showGuideStep(0), 600);
+    window.UI = { openNode, openDrive, openLoad, openProd, openGran, openCars, openMixer, openScale, openCabinet, openMenu, closeDlg, switchTab, drvState, startGuide };
   }
   init();
 })();

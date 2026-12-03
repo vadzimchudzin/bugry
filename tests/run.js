@@ -42,6 +42,29 @@ const TESTS = {
     assert.strictEqual(P.V.LowPress, true);
   },
 
+  "схема: все узлы тракта соединены и совпадают со связями next/prev в docs/plc"() {
+    const P = fresh(), { EL, C, S, plc } = P, fs = require("fs"), path = require("path");
+    const dir = path.join(__dirname, "..", "docs", "plc");
+    const txt = fs.readdirSync(dir).map((f) => fs.readFileSync(path.join(dir, f), "utf8")).join("\n");
+    const next = {}, prev = {};
+    for (const m of txt.matchAll(/^\s*([A-Za-z0-9_]+)(?:\/\/\w+)?\(([^;]*?)\);/gm)) {
+      const n = m[2].match(/\bnext:=([^,]*)/i), p = m[2].match(/\bprev:=([^,]*)/i);
+      if (n) next[m[1]] = n[1]; if (p) prev[m[1]] = p[1];
+    }
+    const drives = new Set(plc.D.map((d) => d.id)), bad = [];
+    for (const e of Object.values(EL)) {
+      if (!S.machines[e.drive] || !drives.has(e.drive)) bad.push(`${e.id}: нет привода ${e.drive}`);
+      const outs = [typeof e.to === "string" ? e.to : null, ...e.outlets.map((o) => o.to)].filter(Boolean);
+      for (const t of outs) {
+        if (!EL[t] && !C[t]) { bad.push(`${e.id} → ${t}: нет такого узла`); continue; }
+        if (!EL[t]) continue;
+        const re = (d) => new RegExp("Go_" + d + "\\b", "i");
+        if (!re(EL[t].drive).test(next[e.drive] || "") && !re(e.drive).test(prev[EL[t].drive] || "")) bad.push(`${e.drive} → ${EL[t].drive}: нет связи в ПЛК`);
+      }
+    }
+    assert.deepStrictEqual(bad, []);
+  },
+
   "россыпь: ПП из 3 порций выполняется и выгружается в бункер 302"() {
     const P = fresh(), { C, V, plc } = P, DB = globalThis.DB;
     const s2 = C.s2.mass;
@@ -66,17 +89,22 @@ const TESTS = {
     assert.ok(!r.error, r.error);
     plc.prod.cmd.activate(r.prog); plc.prod.cmd.setUnloadList([4]);
     assert.strictEqual(plc.prod.cmd.startProduction(), null);
-    let maxI = 0, maxT = 0, maxReturnFines = 0;
+    let maxI = 0, maxT = 0, maxReturnFines = 0, finesIn40100 = 0, finesInNor5 = 0;
+    const finesMass = (e) => e.cells.reduce((sum, mass, i) => sum + (e.kinds[i] === "fines" ? mass : 0), 0);
     const t = until(P, () => {
       maxI = Math.max(maxI, V.TokGran); maxT = Math.max(maxT, V.TempKond);
       maxReturnFines = Math.max(maxReturnFines, EL.Tr40800.cells.reduce((sum, mass) => sum + mass, 0));
+      finesIn40100 = Math.max(finesIn40100, finesMass(EL.Tr40100));
+      finesInNor5 = Math.max(finesInNor5, finesMass(EL.Nor5));
       return r.prog.status === "выполнена" && !V.GranUnlRun;
-    }, 3600, 10);
+    }, 3600, 2);
     assert.ok(t > 0, `гранулирование не завершилось: ${plc.prod.S.msg}, GrStart=${V.GrStart}, БО-5=${C.PBGran.mass.toFixed(0)}`);
     assert.ok(!V.Err30_8, "забивание матрицы");
     assert.ok(maxI > V.TokXX + 50, "ток пресса не рос: " + maxI);
     assert.ok(maxT > 60, "кондиционер не нагрел продукт: " + maxT);
     assert.ok(maxReturnFines > 0, "мелочь с просеивателя не попала в возвратный шнек 40800");
+    assert.ok(finesIn40100 > 0, "мелочь из шнека 40800 не дошла до шнека 40100");
+    assert.ok(finesInNor5 > 0, "мелочь из шнека 40100 не дошла до нории 40200 (Nor5)");
     const got = C.s4.mass - s4;
     assert.ok(got > 600, `в бункер 304 пришло ${got.toFixed(0)} кг гранул`);
     assert.strictEqual(C.s4.kind, "pellet");

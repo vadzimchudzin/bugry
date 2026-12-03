@@ -604,6 +604,7 @@
       $$(".rail-machine").forEach((b) => { b.style.display = !q || b.textContent.toLowerCase().includes(q) ? "" : "none"; });
     });
     $("#btn-menu").addEventListener("click", openMenu);
+    $("#btn-guide").addEventListener("click", startGuide);
     $("#rail-load").addEventListener("click", openLoad);
     $("#rail-prod").addEventListener("click", openProd);
     $("#rail-gran").addEventListener("click", openGran);
@@ -612,6 +613,25 @@
   }
   function updateRail() {
     $$(".rail-machine").forEach((b) => { const id = b.dataset.id; b.firstChild.className = "led " + drvState(id)[2]; });
+  }
+  const GUIDE_STEPS = [
+    { tab: "mimic", title: "Мнемосхема", text: "Здесь показаны механизмы и поток сырья. Нажмите на узел, чтобы открыть его управление." },
+    { tab: "prod", title: "Производство и рецепты", text: "Создайте рецепт во вкладке «Производство», затем добавьте программу и задайте массу." },
+    { tab: "mimic", title: "Пуск и безопасность", text: "Перед запуском проверьте маршрут и настройки. Кнопка «Стоп» останавливает производство, а аварийный стоп расположен сверху." }
+  ];
+  function startGuide() { showGuideStep(0); }
+  function showGuideStep(index) {
+    const step = GUIDE_STEPS[index];
+    if (!step) { localStorage.setItem("bugry-guide-seen", "1"); const done = $("#modal-root"); done.classList.remove("open"); done.innerHTML = ""; return; }
+    switchTab(step.tab);
+    const root = $("#modal-root"); root.innerHTML = "";
+    const card = h("section", { class: "guide-card", role: "dialog", "aria-modal": "true", "aria-labelledby": "guide-title" },
+      h("div", { class: "guide-count" }, `Шаг ${index + 1} из ${GUIDE_STEPS.length}`),
+      h("h2", { id: "guide-title" }, step.title), h("p", {}, step.text),
+      h("div", { class: "guide-actions" },
+        h("button", { class: "btn", type: "button", onclick: () => { root.classList.remove("open"); root.innerHTML = ""; } }, "Пропустить"),
+        h("button", { class: "btn btn-go", type: "button", onclick: () => showGuideStep(index + 1) }, index + 1 === GUIDE_STEPS.length ? "Завершить" : "Далее")));
+    root.append(card); root.classList.add("open");
   }
 
   /* ================================================================ вкладки */

@@ -31,7 +31,7 @@
   N("DVPT", { kind: "diverter", drive: "DVPT", x: 690, y: 300, w: 70, h: 70, poz: "10210" });
   N("Scalp", { kind: "scalp", drive: "Scalp", x: 640, y: 470, w: 230, h: 150, poz: "10300" });
   N("trash", { kind: "box", x: 650, y: 680, w: 110, h: 70, label: "Отходы" });
-  noria("Nor1", 940, 120, 930, "10400");
+  noria("Nor1", 940, 80, 930, "10400");
   screw("Tr1", 1160, 1585, 238, { poz: "10500", reverse: true, motorAt: "mid" });
   screw("Tr1L", 1160, 1505, 330, { poz: "10600", chain: true });
   screw("Tr1R", 1555, 1935, 330, { poz: "10700", chain: true });
@@ -44,7 +44,7 @@
   screw("TrKomp", 1150, 2035, 1068, { poz: "20110" });
 
   // ---------------- дробление
-  noria("Nor2", 2040, 140, 1120, "20200");
+  noria("Nor2", 2040, 90, 1200, "20200");
   screw("TrPBD", 2150, 2440, 210, { poz: "20300" });
   bunker("PBD", 2400, 250, 470, 170, { poz: "30100", label: "НДБ", level: "PBD", kindB: "hopper2" });
   screw("Pit1", 2250, 2345, 530, { poz: "30210", small: true, pch: true });
@@ -54,7 +54,7 @@
   N("Drob1", { kind: "crusher", drive: "Drob1", x: 2140, y: 640, w: 230, h: 320, poz: "30410", motor: "left", hx: 2300 });
   N("Drob2", { kind: "crusher", drive: "Drob2", x: 2430, y: 640, w: 230, h: 320, poz: "30420", motor: "right", hx: 2500 });
   screw("TrDrob", 2210, 2700, 1000, { poz: "30500" });
-  noria("Nor3", 2700, 120, 1060, "30600");
+  noria("Nor3", 2700, 120, 1130, "30600");
 
   // ---------------- добавки (средние весы), масло, смеситель
   const DK = [];
@@ -77,8 +77,8 @@
   N("ShTrSms", { kind: "shiber", drive: "ShTrSms", x: 3130, y: 1082, w: 44, h: 24, poz: "40110" });
 
   // ---------------- выгрузка готовой продукции
-  noria("Nor4", 3600, 110, 1240, "50100");
-  screw("TrGP", 3715, 4330, 170, { poz: "50200" });
+  noria("Nor4", 3600, 65, 1405, "50100");
+  screw("TrGP", 3715, 4330, 185, { poz: "50200" });
   N("Sh50210", { kind: "shiber", drive: "Sh50210", x: 3758, y: 190, w: 44, h: 24, poz: "50210" });
   screw("Tr50300", 3760, 4235, 262, { poz: "50300" });
   screw("Tr50400", 4300, 4775, 262, { poz: "50400" });
@@ -91,7 +91,7 @@
 
   // ---------------- линия гранулирования
   screw("Tr40100", 3175, 2350, 2400, { poz: "40100" });
-  noria("Nor5", 2240, 1300, 2440, "40200");
+  noria("Nor5", 2240, 1240, 2440, "40200");
   N("FiltNor5", { kind: "filter", drive: "FiltNor5", x: 2160, y: 1250, w: 60, h: 90, poz: "40210" });
   screw("Tr40300", 2380, 2616, 1380, { poz: "40300" });
   bunker("PBGran", 2600, 1410, 1610, 170, { poz: "40400", label: "БО-5", level: "PBGran", kindB: "hopper2" });
@@ -104,17 +104,17 @@
   N("Ohl", { kind: "cooler", drive: "Ohl", x: 2680, y: 2062, w: 200, h: 218, poz: "40600", level: "Ohl" });
   N("AspGr", { kind: "cyclone", drive: "AspGr", x: 2880, y: 1380, w: 110, h: 290, poz: "60100" });
   screw("Tr40700", 2740, 3770, 2304, { poz: "40700", chain: true });
-  noria("Nor6", 3780, 1300, 2340, "40900");
+  noria("Nor6", 3780, 1370, 2340, "40900");
   N("FiltNor6", { kind: "filter", drive: "FiltNor6", x: 3880, y: 1250, w: 60, h: 90, poz: "40920" });
-  N("PP1", { kind: "diverter", drive: "PP1", x: 3930, y: 1345, w: 64, h: 64, poz: "40910" });
-  N("Pros", { kind: "sifter", drive: "Pros1", drive2: "Pros2", x: 3990, y: 1440, w: 330, h: 180, poz: "40950" });
-  N("PP2", { kind: "diverter", drive: "PP2", x: 4175, y: 1690, w: 64, h: 64, poz: "40960" });
+  N("PP1", { kind: "diverter", drive: "PP1", x: 3903, y: 1500, w: 64, h: 64, poz: "40910" });
+  N("Pros", { kind: "sifter", drive: "Pros1", drive2: "Pros2", x: 3990, y: 1630, w: 330, h: 180, poz: "40950" });
+  N("PP2", { kind: "diverter", drive: "PP2", x: 4175, y: 1855, w: 64, h: 64, poz: "40960" });
   scraper("Tr51100", 4364, 1738, 4612, 1052, { poz: "51100" });
   N("PP3", { kind: "diverter", drive: "PP3", x: 4600, y: 1097, w: 64, h: 64, poz: "51110" });
-  scraper("Tr51200", 4575, 1185, 3790, 1185, { poz: "51200" });
-  bunker("Torba", 4220, 1780, 2080, 150, { poz: "51300", num: 310, label: "Биг-бег", level: "s10", kindB: "torba" });
-  N("Leb", { kind: "bigbag", drive: "Leb", x: 4150, y: 2090, w: 290, h: 200, poz: "51300" });
-  noria("Nor7", 4700, 1300, 2340, "50100г");
+  scraper("Tr51200", 4575, 1245, 3790, 1245, { poz: "51200" });
+  bunker("Torba", 4250, 1965, 2150, 150, { poz: "51300", num: 310, label: "Биг-бег", level: "s10", kindB: "torba" });
+  N("Leb", { kind: "bigbag", drive: "Leb", x: 4240, y: 2170, w: 290, h: 200, poz: "51300" });
+  noria("Nor7", 4700, 1220, 2340, "50100г");
   N("FiltNor7", { kind: "filter", drive: "FiltNor7", x: 4800, y: 1250, w: 60, h: 90, poz: "50110" });
   bunker("b309", 4930, 1400, 1960, 150, { num: 309, level: "s9", kindB: "gp" });
   N("ShO9", { kind: "shiber", drive: "ShO9", x: 4908, y: 1968, w: 44, h: 22, vertical: true, poz: "50300*" });
@@ -154,7 +154,7 @@
   A.Gran.in = [2780, 1772]; A.Gran.out = [2780, 2020];
   A.Ohl.in = [2780, 2064]; A.Ohl.out = [2780, 2280]; A.Ohl.duct = [2880, 2090];
   A.AspGr.in = [2882, 1440]; A.AspGr.out = [2935, 1670];
-  A.Pros.in = [4040, 1448]; A.Pros.out = [4300, 1622]; A.Pros.waste = [4090, 1622];
+  A.Pros.in = [4040, 1630]; A.Pros.out = [4300, 1622]; A.Pros.waste = [4090, 1622];
   A.Nor5.in = [ND.Nor5.x + ND.Nor5.w - 4, ND.Nor5.y + ND.Nor5.h - 46];
   A.boiler.steam = [1990, 1500];
   A.Leb.in = [4295, 2100];

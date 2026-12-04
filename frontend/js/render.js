@@ -172,22 +172,21 @@
   const cellAt = (e, t) => { const i = Math.floor(Math.max(0, Math.min(0.999, t)) * e.N); return e.cells[i]; };
 
   /* ============================================================ трубы (самотёк) */
-  // Маршрут: вертикально из выпуска, наклонный участок, вертикально во впуск.
+  // Маршрут самотёчной течки: вниз из выпуска, затем под 45° и коротко вертикально во впуск.
+  // Если перепада высот на 45° не хватает — прямая наклонная течка. Вверх течка не идёт.
   function route(a, b, o) {
     o = o || {};
     if (o.pts) return o.pts;
-    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const lead = o.lead ?? 10, dx = b[0] - a[0];
     if (Math.abs(dx) < 3) return [a, b];
-    if (dy > 40) {
-      const k = Math.min(60, dy * 0.25), slope = Math.min(Math.abs(dx), dy - 2 * k);
-      if (slope >= Math.abs(dx) - 1) return [a, [a[0], a[1] + k], [b[0], a[1] + k + Math.abs(dx)], b];
-      return [a, [a[0], b[1] - k - Math.abs(dx)], [b[0], b[1] - k], b];
-    }
-    return [a, [a[0], a[1] + 14], [b[0], a[1] + 14], b];
+    const e = [b[0], b[1] - lead], drop = e[1] - a[1];
+    if (drop < 2) return [a, b];
+    const pts = drop >= Math.abs(dx) ? [a, [a[0], e[1] - Math.abs(dx)], e, b] : [a, e, b];
+    return pts.filter((q, i) => !i || Math.hypot(q[0] - pts[i - 1][0], q[1] - pts[i - 1][1]) > 0.5);
   }
   const LINKS = [];
   // on() → интенсивность потока кг/с; kind() → вид продукта
-  function link(a, b, on, kind, o) { LINKS.push(Object.assign({ pts: route(a, b, o), on, kind: kind || (() => "grain"), w: 12 }, o)); }
+  function link(a, b, on, kind, o) { LINKS.push(Object.assign({ pts: route(a, b, o), on, kind: kind || (() => "grain"), w: 12, auto: !(o && o.pts) }, o)); }
   const flowOf = (id) => () => (EL[id] ? EL[id].flow : 0);
   const kindOf = (id) => () => (EL[id] ? EL[id].kinds[EL[id].N - 1] : "grain");
   const outletOn = (id, i) => () => { const e = EL[id], o = e.outlets[i]; return o.when() ? Math.min(e.flow, 6) + (cellAt(e, o.at) > 0.01 ? 1 : 0) : 0; };
@@ -195,10 +194,11 @@
     const L = link;
     L(A.NorHole.out, [A.DVPT.in[0], A.DVPT.in[1]], flowOf("NorHole"));
     L(A.DVPT.o1, A.Scalp.in, () => (V.DVPT_Na_Scalp ? EL.NorHole.flow : 0));
-    L(A.DVPT.o2, [A.Nor1.in[0], A.Nor1.in[1]], () => (V.DVPT_Na_Nor1 ? EL.NorHole.flow : 0), null, { pts: [A.DVPT.o2, [A.DVPT.o2[0] + 60, A.DVPT.o2[1] + 60], [A.DVPT.o2[0] + 60, 820], [A.Nor1.in[0], A.Nor1.in[1]]] });
-    L(A.Scalp.out, A.Nor1.in, flowOf("Scalp"), null, { pts: [A.Scalp.out, [880, 660], [880, 860], A.Nor1.in] });
+    { const x = A.DVPT.o2[0] + 60, e = [A.Nor1.in[0] - 16, A.Nor1.in[1] - 16];   // в обход скальператора, в башмак под 45°
+      L(A.DVPT.o2, A.Nor1.in, () => (V.DVPT_Na_Nor1 ? EL.NorHole.flow : 0), null, { pts: [A.DVPT.o2, [x, A.DVPT.o2[1] + 60], [x, e[1] - (e[0] - x)], e, A.Nor1.in] }); }
+    L(A.Scalp.out, A.Nor1.in, flowOf("Scalp"));
     L(A.Scalp.waste, A.trash.in, () => (EL.Scalp.flow > 0.3 ? 0.4 : 0), () => "fines");
-    L(A.Nor1.out, [1372, 222], flowOf("Nor1"), null, { pts: [A.Nor1.out, [1060, 178], [1372, 178], [1372, 222]] });
+    L(A.Nor1.out, [1372, 222], flowOf("Nor1"));
     L([1172, 256], A.Tr1L.in, () => (V.GoL_Tr1 ? EL.Tr1.flow : 0), null, { pts: [[1175, 254], [1175, 312]] });
     L([1572, 256], A.Tr1R.in, () => (V.GoR_Tr1 ? EL.Tr1.flow : 0), null, { pts: [[1572, 254], [1572, 312]] });
     const tl = (e, i, cx) => L([cx, 348], [cx, 395], outletOn(e, i));
@@ -206,29 +206,30 @@
     tl("Tr1R", 0, 1619); tl("Tr1R", 1, 1747); L([1875, 348], [1875, 395], flowOf("Tr1R"));
     [1215, 1343, 1471, 1619, 1747, 1875].forEach((cx, i) => L([cx + 24, 923], [cx + 24, 935], () => (running("K" + (i + 1)) ? 1 : 0), () => "grain", { w: 9 }));
     L([1545, 1033], [1545, 1050], () => (M.ZatvK.pos > 0.3 && CT.scale1.mass > 0.5 ? 4 : 0));
-    L(A.TrKomp.out, A.Nor2.in, flowOf("TrKomp"), null, { pts: [A.TrKomp.out, [2030, 1100], [2030, 1100], A.Nor2.in] });
+    L(A.TrKomp.out, A.Nor2.in, flowOf("TrKomp"));
     L(A.Nor2.out, A.TrPBD.in, flowOf("Nor2"));
     L(A.TrPBD.out, A.PBD.in, flowOf("TrPBD"));
     L([2370, 470], A.Pit1.in, () => (running("Pit1") ? 1.2 : 0), () => CT.PBD.kind, { pts: [[2370, 470], [2370, 490], [A.Pit1.in[0], 490], A.Pit1.in] });
     L([2430, 470], A.Pit2.in, () => (running("Pit2") ? 1.2 : 0), () => CT.PBD.kind, { pts: [[2430, 470], [2430, 490], [A.Pit2.in[0], 490], A.Pit2.in] });
     [["Pit1", "mag1", "Drob1"], ["Pit2", "mag2", "Drob2"]].forEach(([p, mg, d]) => {
       const o = A[p].out, i = A[d].in, g = ND[mg], gb = g ? g.y + g.h + 4 : o[1] + 40;
-      L(o, i, flowOf(p), null, { pts: [o, [o[0], gb], [o[0], Math.max(gb + 4, i[1] - 26)], [i[0], i[1] - 10], i] });
+      L(o, i, flowOf(p), null, { pts: [o, [o[0], gb], [o[0], Math.max(gb, i[1] - 10 - Math.abs(i[0] - o[0]))], [i[0], i[1] - 10], i] });
     });
     L(A.Drob1.out, [2300, 982], () => (CT.Drob1.mass > 0.2 && running("Drob1") ? 1.5 : 0), () => "meal");
     L(A.Drob2.out, [2500, 982], () => (CT.Drob2.mass > 0.2 && running("Drob2") ? 1.5 : 0), () => "meal");
     L(A.TrDrob.out, A.Nor3.in, flowOf("TrDrob"));
-    L(A.Nor3.out, A.UpBunk.in, flowOf("Nor3"), () => "meal", { pts: [A.Nor3.out, [2830, 476], [2960, 476], A.UpBunk.in] });
+    L(A.Nor3.out, A.UpBunk.in, flowOf("Nor3"), () => "meal");
     for (let i = 0; i < 8; i++) { const cx = 2875 + i * 86; L([cx + 18, 340], [cx + 18, 345], () => (running("D" + (i + 1)) ? 1 : 0), () => "add", { w: 8 }); }
     L([2870, 421], [2870, 430], () => (M.ZatvD.pos > 0.3 && CT.scale2.mass > 0.2 ? 2 : 0), () => "add");
-    L(A.TrDob.out, A.Nor3.in, flowOf("TrDob"), () => "add", { pts: [A.TrDob.out, [2806, 500], [2760, 500], [2760, 1000], A.Nor3.in] });
+    { const o = A.TrDob.out, e = [A.Nor3.in[0] - 16, A.Nor3.in[1] - 16], x = 2760;   // стояк вдоль нории, в башмак под 45°
+      L(o, A.Nor3.in, flowOf("TrDob"), () => "add", { pts: [o, [o[0], o[1] + 14], [x, o[1] + 14 + (o[0] - x)], [x, e[1] - (x - e[0])], e, A.Nor3.in] }); }
     L([2960, 708], [2960, 714], () => (M.KlapSms.pos > 0.3 && CT.UpBunk.mass > 1 ? 4 : 0), () => "meal");
     L(A.Sms.out, [2972, 866], () => (M.ShDownSms.pos > 0.3 && CT.Sms.mass > 1 ? 4 : 0), () => "mash");
-    L(A.DownBunk.out, A.TrSms.in, () => (running("TrSms") && CT.DownBunk.mass > 1 ? 4 : 0), () => "mash", { pts: [A.DownBunk.out, [2972, 1040], [2912, 1040], [2912, 1044]] });
+    L(A.DownBunk.out, A.TrSms.in, () => (running("TrSms") && CT.DownBunk.mass > 1 ? 4 : 0), () => "mash");
     L([3300, 590], [3255, 640], () => (V.Go_MasloDop ? 1 : 0), () => "oil", { w: 7, pts: [[3300, 590], [3300, 615], [3255, 615], [3255, 640]] });
     L([3255, 732], A.Sms.oil, () => (V.Go_MasloDos ? 1 : 0), () => "oil", { w: 7, pts: [[3255, 732], [3255, 700], [3100, 700], A.Sms.oil] });
     L([3152, 1094], A.Tr40100.in, outletOn("TrSms", 0), () => "mash", { pts: [[3152, 1094], [3152, A.Tr40100.in[1]]] });
-    L(A.TrSms.out, A.Nor4.in, flowOf("TrSms"), () => "mash", { pts: [A.TrSms.out, [3590, 1170], A.Nor4.in] });
+    L(A.TrSms.out, A.Nor4.in, flowOf("TrSms"), () => "mash");
     L(A.Nor4.out, A.TrGP.in, flowOf("Nor4"), kindOf("Nor4"));
     L([3780, 214], [3780, 244], outletOn("TrGP", 0), kindOf("TrGP"));
     L(A.TrGP.out, A.Tr50400.in, flowOf("TrGP"), kindOf("TrGP"), { pts: [A.TrGP.out, [4314, 214], [4322, 244]] });
@@ -240,7 +241,7 @@
     gk.forEach((cx, i) => L([cx, 820], [cx, 900], () => (M["ShO" + (i + 1)].pos > 0.3 && CT["s" + (i + 1)].mass > 5 ? 5 : 0), () => CT["s" + (i + 1)].kind, { w: 14, spout: true }));
     // гранулирование
     L(A.Tr40100.out, A.Nor5.in, flowOf("Tr40100"), kindOf("Tr40100"), { pts: [[2350, 2400], [A.Nor5.in[0], 2400]] });
-    L(A.Nor5.out, A.Tr40300.in, flowOf("Nor5"), () => "mash", { pts: [A.Nor5.out, A.Tr40300.in] });
+    L(A.Nor5.out, A.Tr40300.in, flowOf("Nor5"), () => "mash");
     L(A.Tr40300.out, A.PBGran.in, flowOf("Tr40300"), () => "mash", { pts: [[2600, 1398], A.PBGran.in] });
     L(A.PBGran.out, [2600, 1627], () => (running("PitGr") ? 1 : 0), () => "mash", { pts: [A.PBGran.out, [2600, 1627]] });
     L([2496, 1649], A.KondGr.in, flowOf("PitGr"), () => "mash", { pts: [[2496, 1649], A.KondGr.in] });
@@ -248,18 +249,21 @@
     L(A.Gran.out, A.Ohl.in, () => (S.granFlow || 0) * 2, () => "pellet");
     L(A.Ohl.out, A.Tr40700.in, () => (M.Ohl.spin > 0.3 && CT.Ohl.mass > 5 ? 2 : 0), () => "pellet", { pts: [A.Ohl.out, [A.Ohl.out[0], A.Tr40700.in[1]]] });
     L(A.Tr40700.out, A.Nor6.in, flowOf("Tr40700"), () => "pellet", { pts: [A.Tr40700.out, [A.Tr40700.out[0] + 4, A.Tr40700.out[1] + 6], A.Nor6.in] });
-    L(A.Nor6.out, A.PP1.in, flowOf("Nor6"), () => "pellet", { pts: [A.Nor6.out, [3962, 1358], A.PP1.in] });
-    L(A.PP1.o1, A.Pros.in, () => (V.PP1_Pos1 ? EL.Nor6.flow : 0), () => "pellet", { pts: [A.PP1.o1, [A.PP1.o1[0], 1424], [A.Pros.in[0], 1424], A.Pros.in] });
-    L(A.PP1.o2, A.Torba.in, () => (V.PP1_Pos2 ? EL.Nor6.flow : 0), () => "pellet", { pts: [A.PP1.o2, [A.PP1.o2[0], A.PP1.o2[1] + 14], [3952, A.PP1.o2[1] + 44], [3952, 1676], [4152, 1770], [4152, 1780]] });
+    L(A.Nor6.out, A.PP1.in, flowOf("Nor6"), () => "pellet");
+    L(A.PP1.o1, A.Pros.in, () => (V.PP1_Pos1 ? EL.Nor6.flow : 0), () => "pellet");
+    // байпас просеивателя: левый выход ПП 40910 — в левый патрубок крыши бункера 310
+    L(A.PP1.o2, [A.Torba.in[0] - 50, A.Torba.in[1]], () => (V.PP1_Pos2 ? EL.Nor6.flow : 0), () => "pellet");
     L(A.Pros.out, A.PP2.in, flowOf("Pros"), () => "pellet", { pts: [A.Pros.out, A.PP2.in], front: true });
-    L(A.Pros.waste, A.Tr40800.in, () => (EL.Pros.flow > 0.05 ? 0.4 : 0), () => "fines", { pts: [A.Pros.waste, [A.Pros.waste[0], 2340], [A.Tr40800.in[0], 2366], A.Tr40800.in], front: true });
-    L(A.PP2.o2, A.Tr51100.in, () => (V.PP2_Pos2 ? EL.Pros.flow : 0), () => "pellet", { pts: [A.PP2.o2, [A.PP2.o2[0], A.PP2.o2[1] + 10], [ND.Torba.x + ND.Torba.w + 18, A.PP2.o2[1] + 10], A.Tr51100.in] });
-    L(A.PP2.o1, A.Torba.in, () => (V.PP2_Pos1 ? EL.Pros.flow : 0), () => "pellet", { pts: [A.PP2.o1, [A.PP2.o1[0], 1780]] });
-    L(A.Tr51100.out, A.PP3.in, flowOf("Tr51100"), () => "pellet", { pts: [A.Tr51100.out, [A.PP3.in[0], A.Tr51100.out[1] + 8], A.PP3.in] });
-    L(A.PP3.o1, A.Tr51200.in, () => (V.PP3_Pos1 ? EL.Tr51100.flow : 0), () => "pellet", { pts: [A.PP3.o1, [A.Tr51200.in[0], A.PP3.o1[1]], A.Tr51200.in], behind: true });
-    L(A.PP3.o2, A.Nor7.in, () => (V.PP3_Pos2 ? EL.Tr51100.flow : 0), () => "pellet", { pts: [A.PP3.o2, [A.Nor7.in[0] - 40, A.PP3.o2[1]], [A.Nor7.in[0] - 40, A.Nor7.in[1] - 40], A.Nor7.in] });
-    { const bi = A.Nor4.sin || [A.Nor4.in[0] + 120, A.Nor4.in[1]]; L(A.Tr51200.out, bi, flowOf("Tr51200"), () => "pellet", { pts: [A.Tr51200.out, [A.Tr51200.out[0], bi[1] - 10], [bi[0] + 6, bi[1] - 10], bi] }); }
-    L(A.Nor7.out, A.b309.in, flowOf("Nor7"), () => "pellet", { pts: [A.Nor7.out, [4930, 1358], A.b309.in] });
+    // мелочь — в шнек возврата 40800; отвод под 45° выше рольганга биг-бега
+    { const w = A.Pros.waste, i = A.Tr40800.in, y0 = Math.min(2060, i[1] - 40 - Math.abs(w[0] - i[0]));
+      L(w, i, () => (EL.Pros.flow > 0.05 ? 0.4 : 0), () => "fines", { pts: [w, [w[0], y0], [i[0], y0 + Math.abs(w[0] - i[0])], i], front: true }); }
+    L(A.PP2.o2, A.Tr51100.in, () => (V.PP2_Pos2 ? EL.Pros.flow : 0), () => "pellet");
+    L(A.PP2.o1, [A.PP2.o1[0] - 14, A.Torba.in[1]], () => (V.PP2_Pos1 ? EL.Pros.flow : 0), () => "pellet");
+    L(A.Tr51100.out, A.PP3.in, flowOf("Tr51100"), () => "pellet");
+    L(A.PP3.o1, A.Tr51200.in, () => (V.PP3_Pos1 ? EL.Tr51100.flow : 0), () => "pellet", { behind: true });
+    L(A.PP3.o2, A.Nor7.in, () => (V.PP3_Pos2 ? EL.Tr51100.flow : 0), () => "pellet");
+    { const bi = A.Nor4.sin || [A.Nor4.in[0] + 120, A.Nor4.in[1]]; L(A.Tr51200.out, bi, flowOf("Tr51200"), () => "pellet"); }
+    L(A.Nor7.out, A.b309.in, flowOf("Nor7"), () => "pellet");
     L([4930, 1990], [4930, 2060], () => (M.ShO9.pos > 0.3 && CT.s9.mass > 5 ? 5 : 0), () => "pellet", { w: 14, spout: true });
     if (A.Leb && A.Leb.in) L(A.Torba.out, A.Leb.in, () => (S.bagFill ? 2 : 0), () => "pellet", { pts: [A.Torba.out, A.Leb.in] });
     L(A.Tr40800.out, A.Tr40100.in, flowOf("Tr40800"), () => "fines", { pts: [[3200, 2400], [3175, 2400]] });
@@ -1819,7 +1823,7 @@
     ["AspGr", { spr: "cyclone", flip: true, box: true, h: 290 }],
     ["ZatvOhl", { spr: "sluice", h: 52, at: "in", to: ["Gran", "out", 0, 4] }],
     ["DVPT", { spr: "diverter", h: 78, at: "in" }],
-    ["PP1", { spr: "diverter", h: 72, at: "in" }],
+    ["PP1", { spr: "diverter", flip: true, h: 72, at: "in" }],
     ["PP2", { spr: "diverter", h: 72, at: "in" }],
     ["PP3", { spr: "diverter", h: 72, at: "in" }],
     ["pit", { spr: "pit", w: 340, at: "in" }],
@@ -1946,7 +1950,7 @@
     // боковой загрузочный носок башмака нории 50300 — для ТЦ 51200 (подход справа)
     if (ND.Nor4 && ND.Nor4._nb) A.Nor4.sin = ND.Nor4._nb.P([0.97, 0.66]);
     // нижняя головка ТЦ 51100 — под правым выходом ПП 40960
-    if (A.PP2 && A.PP2.o2 && ND.Tr51100) { const sc = ND.Tr51100; sc.x1 = A.PP2.o2[0] + 136; sc.y1 = A.PP2.o2[1] + 150; A.Tr51100.in[0] = sc.x1; A.Tr51100.in[1] = sc.y1 - 14; sc.x = Math.min(sc.x1, sc.x2); sc.y = Math.min(sc.y1, sc.y2) - 20; sc.w = Math.abs(sc.x2 - sc.x1); sc.h = Math.abs(sc.y2 - sc.y1) + 40; }
+    if (A.PP2 && A.PP2.o2 && ND.Tr51100) { const sc = ND.Tr51100; sc.x1 = A.PP2.o2[0] + 170; sc.y1 = A.PP2.o2[1] + 120; A.Tr51100.in[0] = sc.x1; A.Tr51100.in[1] = sc.y1 - 14; sc.x = Math.min(sc.x1, sc.x2); sc.y = Math.min(sc.y1, sc.y2) - 20; sc.w = Math.abs(sc.x2 - sc.x1); sc.h = Math.abs(sc.y2 - sc.y1) + 40; }
     // концы воздуховодов аспирации — на патрубки машин
     const dEnd = (x0, pts) => DUCTS.find((d) => d.pts[d.pts.length - 1][0] === x0 && (d.pts = pts));
     if (A.Ohl.duct) { const [dx, dy] = A.Ohl.duct, yy = dy - 46; dEnd(2896, [[3014, 1409], [3072, 1409], [3072, yy], [dx, yy], [dx, dy]]); }
@@ -1969,7 +1973,7 @@
     if (IMG.m_gearmotor) K.setGearMotor((w, flip) => mipImg("m_gearmotor" + (flip ? "_flip" : ""), w), IMG.m_gearmotor.naturalHeight / IMG.m_gearmotor.naturalWidth, MSPR.gearmotor);
     // ТЦ 40700 — наклонный: хвост под выпуском охладителя, головка не доходит до нории 40900,
     // из носка головки продукт идёт в башмак трубой под 45°
-    if (ND.Tr40700 && A.Nor6 && A.Ohl) { const c = ND.Tr40700; c.h0 = c.h0 || c.h; c.cy1 = A.Ohl.out[1] + 6 + c.h0 / 2; c.cx2 = A.Nor6.in[0] - 150; c.cy2 = A.Nor6.in[1] - 137;
+    if (ND.Tr40700 && A.Nor6 && A.Ohl) { const c = ND.Tr40700; c.h0 = c.h0 || c.h; c.cy1 = A.Ohl.out[1] + 22 + c.h0 / 2; c.cx2 = A.Nor6.in[0] - 150; c.cy2 = A.Nor6.in[1] - 137;
       c.y = Math.min(c.cy1, c.cy2) - c.h0 / 2; c.h = Math.abs(c.cy1 - c.cy2) + c.h0; c.w = c.cx2 - c.x1; }
     // ТЦ 51200 — хвост левее наклонного ТЦ 51100, чтобы корпуса не наезжали
     if (ND.Tr51200 && ND.Tr51100) { const c = ND.Tr51200; c.x1 = 4515; c.x = Math.min(c.x1, c.x2); c.w = Math.abs(c.x2 - c.x1); }
@@ -1982,18 +1986,28 @@
     const near = (p, q) => q && Math.hypot(p[0] - q[0], p[1] - q[1]) < 2;
     for (const L of LINKS) {
       const P = L.pts; if (P.length < 2) continue;
+      const a = P[0], b = P[P.length - 1];
+      let s = null, e = null;   // носок выпуска и подход к впуску, заданные формой патрубков
       for (const n of Object.values(ND)) {
-        const a = A[n.id]; if (!a) continue;
+        const q = A[n.id]; if (!q) continue;
         if (n.kind === "noria" && n._nh) {
-          if (near(P[0], a.out)) P.splice(1, 0, [a.out[0] + 16, a.out[1] + 15]);
-          if (near(P[P.length - 1], a.in)) P.splice(P.length - 1, 0, [a.in[0] - 16, a.in[1] - 16]);
-          if (near(P[P.length - 1], a.sin)) P.splice(P.length - 1, 0, [a.sin[0] + 18, a.sin[1] - 16]);
+          if (near(a, q.out)) s = [q.out[0] + 16, q.out[1] + 15];
+          if (near(b, q.in)) e = [q.in[0] + (q.in[0] > n.x + n.w / 2 ? 16 : -16), q.in[1] - 16];
+          if (near(b, q.sin)) e = [q.sin[0] + 18, q.sin[1] - 16];
         }
         if (n.kind === "diverter" && n._spr) {
           const cx = n.x + n.w / 2;
-          ["o1", "o2"].forEach((k) => { if (near(P[0], a[k])) P.splice(1, 0, [a[k][0] + (a[k][0] < cx ? -14 : 14), a[k][1]]); });
-          if (near(P[P.length - 1], a.in) && Math.abs(P[P.length - 2][0] - a.in[0]) > 1) P.splice(P.length - 1, 0, [a.in[0], a.in[1] - 18]);
+          ["o1", "o2"].forEach((k) => { if (near(a, q[k])) s = [q[k][0] + (q[k][0] < cx ? -14 : 14), q[k][1]]; });
+          if (near(b, q.in) && q.in[1] - a[1] > 30) e = [q.in[0], q.in[1] - 18];
         }
+      }
+      if (L.auto) {
+        const mid = route(s || a, e || b, { lead: e ? 0 : 10 });
+        const out = [a].concat(s ? [s] : [], mid.slice(1), e ? [b] : []);
+        L.pts = out.filter((q, i) => !i || Math.hypot(q[0] - out[i - 1][0], q[1] - out[i - 1][1]) > 0.5);
+      } else {
+        if (s && !near(P[1], s)) P.splice(1, 0, s);
+        if (e && !near(P[P.length - 2], e) && !(Math.abs(P[P.length - 2][0] - b[0]) <= 1 && e[0] === b[0])) P.splice(P.length - 1, 0, e);
       }
       L._sg = null;
     }
@@ -2626,6 +2640,30 @@
     Tr51200: "ТЦ 51200", Nor7: "НОРИЯ 50100г", Tr40800: "ШНЕК 40800 (возврат)", Asp1: "АС-1", Asp2: "АС-2", AspGr: "ЦИКЛОН 60100",
     scale1: "", scale2: "", Leb: "БИГ-БЕГ 51300", mag1: "", mag2: "",
   };
+  // Оборудование «Полымя» (Борисовский завод «Металлист»): модели — из комментариев
+  // ПЛК (docs/plc/Binding_mechanisms_with_x_y.txt) и названий в plc.js.
+  const POLYMYA = (() => {
+    const out = {};
+    for (const [id, d] of Object.entries(PLC.DEF)) {
+      const m = /(НЗ-В\.[\d.]+|КЦСв-[\d-]+|ППМ-[\d.]+)/.exec(d.name || ""); if (m) out[id] = m[1];
+    }
+    return out;
+  })();
+  // табличка под подписью: красная плашка «ПОЛЫМЯ» и модель
+  function polymyaPlate(model, x, y, align, size) {
+    const k = lblK(), fs = Math.round(11 * k), pad = 4 * k, yy = y + size * 0.55 * k;
+    ctx.font = `800 ${fs}px Raleway, 'Segoe UI', sans-serif`;
+    const br = "ПОЛЫМЯ", wb = ctx.measureText(br).width + pad * 2;
+    ctx.font = `700 ${fs}px Raleway, 'Segoe UI', sans-serif`;
+    const wm = ctx.measureText(model).width + pad * 2, W = wb + wm, H = fs + pad * 1.4;
+    const x0 = align === "center" ? x - W / 2 : align === "right" ? x - W : x;
+    K.rr(x0, yy, W, H, 2 * k); ctx.fillStyle = "rgba(247,248,250,.95)"; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = "#9aa4ab"; ctx.stroke();
+    K.rr(x0, yy, wb, H, 2 * k); ctx.fillStyle = "#c8102e"; ctx.fill();
+    ctx.textBaseline = "middle"; ctx.textAlign = "left";
+    ctx.font = `800 ${fs}px Raleway, 'Segoe UI', sans-serif`; ctx.fillStyle = "#fff"; ctx.fillText(br, x0 + pad, yy + H / 2 + 0.5);
+    ctx.font = `700 ${fs}px Raleway, 'Segoe UI', sans-serif`; ctx.fillStyle = "#26323a"; ctx.fillText(model, x0 + wb + pad, yy + H / 2 + 0.5);
+    ctx.textBaseline = "alphabetic";
+  }
   function drawLabels() {
     if (!VOPT.labels) return;
     for (const [id, t] of Object.entries(SHORT)) {
@@ -2648,6 +2686,8 @@
       if (id === "Gran") { x = n.x - 12; y = n.y + n.h * 0.62; align = "right"; }
       if (n.kind === "crusher") { const L = n.motor === "left"; x = n.hx + (L ? -34 : 34); y = n.y + 40; align = L ? "right" : "left"; }
       label(t, x, y, { size: n.kind === "noria" ? 20 : 17, align, color: faulty(id === "Pros" ? "Pros1" : id) ? "#b3141a" : COL.text });
+      const pm = POLYMYA[id];
+      if (pm && VOPT.tags !== false) polymyaPlate(pm, x, y, align, n.kind === "noria" ? 20 : 17);
       if (VOPT.tags && handOf(id === "Pros" ? "Pros1" : id)) badge("Р", x + (align === "center" ? ctx.measureText(t).width / 2 + 18 : 12), y - 7, { size: 12, bg: "#1f63c6", edge: "#bcd4f5", color: "#fff" });
     }
   }
@@ -2820,5 +2860,6 @@
     garland: { get show() { return GAR.show; }, set show(v) { GAR.show = !!v; garSave(); }, get run() { return GAR.run; }, set run(v) { GAR.run = !!v; garSave(); } },
     get options() { return VOPT; }, set options(o) { VOPT = Object.assign(VOPT, o); },
     SHORT,
+    get links() { return LINKS; },
   };
 })(window);

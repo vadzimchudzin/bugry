@@ -2640,30 +2640,6 @@
     Tr51200: "ТЦ 51200", Nor7: "НОРИЯ 50100г", Tr40800: "ШНЕК 40800 (возврат)", Asp1: "АС-1", Asp2: "АС-2", AspGr: "ЦИКЛОН 60100",
     scale1: "", scale2: "", Leb: "БИГ-БЕГ 51300", mag1: "", mag2: "",
   };
-  // Оборудование «Полымя» (Борисовский завод «Металлист»): модели — из комментариев
-  // ПЛК (docs/plc/Binding_mechanisms_with_x_y.txt) и названий в plc.js.
-  const POLYMYA = (() => {
-    const out = {};
-    for (const [id, d] of Object.entries(PLC.DEF)) {
-      const m = /(НЗ-В\.[\d.]+|КЦСв-[\d-]+|ППМ-[\d.]+)/.exec(d.name || ""); if (m) out[id] = m[1];
-    }
-    return out;
-  })();
-  // табличка под подписью: красная плашка «ПОЛЫМЯ» и модель
-  function polymyaPlate(model, x, y, align, size) {
-    const k = lblK(), fs = Math.round(11 * k), pad = 4 * k, yy = y + size * 0.55 * k;
-    ctx.font = `800 ${fs}px Raleway, 'Segoe UI', sans-serif`;
-    const br = "ПОЛЫМЯ", wb = ctx.measureText(br).width + pad * 2;
-    ctx.font = `700 ${fs}px Raleway, 'Segoe UI', sans-serif`;
-    const wm = ctx.measureText(model).width + pad * 2, W = wb + wm, H = fs + pad * 1.4;
-    const x0 = align === "center" ? x - W / 2 : align === "right" ? x - W : x;
-    K.rr(x0, yy, W, H, 2 * k); ctx.fillStyle = "rgba(247,248,250,.95)"; ctx.fill(); ctx.lineWidth = 1; ctx.strokeStyle = "#9aa4ab"; ctx.stroke();
-    K.rr(x0, yy, wb, H, 2 * k); ctx.fillStyle = "#c8102e"; ctx.fill();
-    ctx.textBaseline = "middle"; ctx.textAlign = "left";
-    ctx.font = `800 ${fs}px Raleway, 'Segoe UI', sans-serif`; ctx.fillStyle = "#fff"; ctx.fillText(br, x0 + pad, yy + H / 2 + 0.5);
-    ctx.font = `700 ${fs}px Raleway, 'Segoe UI', sans-serif`; ctx.fillStyle = "#26323a"; ctx.fillText(model, x0 + wb + pad, yy + H / 2 + 0.5);
-    ctx.textBaseline = "alphabetic";
-  }
   function drawLabels() {
     if (!VOPT.labels) return;
     for (const [id, t] of Object.entries(SHORT)) {
@@ -2686,8 +2662,6 @@
       if (id === "Gran") { x = n.x - 12; y = n.y + n.h * 0.62; align = "right"; }
       if (n.kind === "crusher") { const L = n.motor === "left"; x = n.hx + (L ? -34 : 34); y = n.y + 40; align = L ? "right" : "left"; }
       label(t, x, y, { size: n.kind === "noria" ? 20 : 17, align, color: faulty(id === "Pros" ? "Pros1" : id) ? "#b3141a" : COL.text });
-      const pm = POLYMYA[id];
-      if (pm && VOPT.tags !== false) polymyaPlate(pm, x, y, align, n.kind === "noria" ? 20 : 17);
       if (VOPT.tags && handOf(id === "Pros" ? "Pros1" : id)) badge("Р", x + (align === "center" ? ctx.measureText(t).width / 2 + 18 : 12), y - 7, { size: 12, bg: "#1f63c6", edge: "#bcd4f5", color: "#fff" });
     }
   }
